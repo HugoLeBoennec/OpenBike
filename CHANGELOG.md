@@ -111,7 +111,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - After the clocks changed for daylight saving, Trends and the Home fitness
   card stopped counting new rides: fitness (CTL), fatigue (ATL), form (TSB)
   and weekly TSS carried on as if you'd stopped riding. Every ride counts
-  again, including those since the change.
+  again, including those since the change. The FTP retest reminder could
+  also come a day late after the spring change.
 
 ## [1.0.0] - 2026-07-10
 
