@@ -43,7 +43,6 @@ import 'package:open_bike/core/domain/value_objects/value_objects.dart';
 import 'package:open_bike/core/events/event_bus.dart';
 import 'package:open_bike/infrastructure/ble/ble_transport.dart';
 import 'package:open_bike/infrastructure/desktop/desktop_window_service.dart';
-import 'package:open_bike/infrastructure/files/gpx_parser.dart';
 import 'package:open_bike/infrastructure/persistence/app_database.dart';
 import 'package:open_bike/infrastructure/persistence/drift_storage.dart';
 import 'package:open_bike/infrastructure/preferences/app_preferences.dart';
@@ -167,19 +166,22 @@ Future<void> _script(ProviderContainer c, GoRouter router, Route route) async {
 
   if (want('static')) {
     router.go('/trends');
-    await _shot('05-trends');
+    await _shot('06-trends');
+
+    router.go('/routes');
+    await _shot('03-route-library');
 
     router.go('/workouts');
-    await _shot('03-workout-library');
+    await _shot('04-workout-library');
 
     router.go('/workouts/edit/$_customWorkoutId');
-    await _shot('04-workout-editor');
+    await _shot('05-workout-editor');
   }
 
   if (want('ftp')) {
     router.go('/ftp-test');
-    await _shot('06-ftp-test');
-    if (await _scrollTo('FTP OVER TIME')) await _shot('07-ftp-history');
+    await _shot('07-ftp-test');
+    if (await _scrollTo('FTP OVER TIME')) await _shot('08-ftp-history');
   }
 
   if (want('route') || want('workout')) await _connectTrainer(c);
@@ -192,7 +194,10 @@ Future<void> _script(ProviderContainer c, GoRouter router, Route route) async {
     await c.read(activeTrainerPortProvider)!.setTargetPower(const Watts(200));
     await Future<void>.delayed(const Duration(seconds: 10));
 
-    router.go('/ride', extra: RideExtra(route: route));
+    router.go(
+      '/ride',
+      extra: RideExtra(route: route, savedRouteId: route.id),
+    );
     await Future<void>.delayed(const Duration(seconds: 2));
     await c.read(recordingEngineProvider).start();
     await _waitFor<SimulationProgress>(
@@ -389,6 +394,8 @@ class _ShotSimulatorPlugin implements DevicePlugin {
 class _Seeded {
   _Seeded(this.profile, this.route);
   final UserProfile profile;
+
+  /// The library copy of the Rolling Hills Loop, ridden in the route pass.
   final Route route;
 }
 
@@ -433,13 +440,43 @@ Future<_Seeded> _seed(AppDatabase db, DriftStorage storage) async {
   await BundledWorkouts.seedIfNeeded(storage);
   await storage.saveWorkout(_customWorkout());
 
-  await _seedRides(storage, await storage.getFtpHistory());
+  final routes = await _seedRoutes(storage, today);
+  await _seedRides(storage, await storage.getFtpHistory(), routes);
   await backfillPersonalRecords(storage);
 
-  return _Seeded(
-    profile,
-    GpxRouteParser().parse(_routeGpx(), name: 'Rolling Hills Loop'),
-  );
+  final loop = routes.firstWhere((r) => r.name == _rollingHillsLoop);
+  final route = await RouteLibrary(storage: storage).load(loop);
+  return _Seeded(profile, route!);
+}
+
+/// Saves the made-up routes to the library, oldest first. The ridden ones
+/// were added before the first seeded ride; the Rolling Hills Loop comes
+/// first so it starts the rotation in [_seedRides].
+Future<List<SavedRoute>> _seedRoutes(
+  DriftStorage storage,
+  DateTime today,
+) async {
+  final files = [
+    (200, _routeGpx()),
+    for (final (name, added, lat, lon, elevation, segments) in _libraryRoutes)
+      (
+        added,
+        _routeGpx(
+          name: name,
+          startLat: lat,
+          startLon: lon,
+          startElevation: elevation,
+          segments: segments,
+        ),
+      ),
+  ];
+  final saved = <SavedRoute>[];
+  for (final (daysAgo, gpx) in files) {
+    final added = today.subtract(Duration(days: daysAgo, hours: -20));
+    final library = RouteLibrary(storage: storage, now: () => added);
+    saved.add(await library.save(library.read(gpx)));
+  }
+  return saved;
 }
 
 DateTime _today() {
@@ -555,11 +592,13 @@ Watts _ftpAt(DateTime date, List<FtpHistoryEntry> history) {
 Future<void> _seedRides(
   DriftStorage storage,
   List<FtpHistoryEntry> ftpHistory,
+  List<SavedRoute> routes,
 ) async {
   final rng = Random(7);
   final today = _today();
   const totalDays = 182;
   const detailedDays = 16; // rides this recent get full 1 Hz readings
+  var sundayRoutes = 0;
 
   for (var daysAgo = totalDays; daysAgo >= 1; daysAgo--) {
     final day = today.subtract(Duration(days: daysAgo));
@@ -583,6 +622,15 @@ Future<void> _seedRides(
     );
     final id = 'seed-${start.millisecondsSinceEpoch}';
 
+    // Sunday endurance rides take turns on the four shorter ridden routes,
+    // and every third long Saturday is the Long Valley Classic.
+    SavedRoute? onRoute;
+    if (kind == _Kind.endurance && day.weekday == DateTime.sunday) {
+      onRoute = routes[sundayRoutes++ % 4];
+    } else if (kind == _Kind.long && week % 3 == 0) {
+      onRoute = routes[4];
+    }
+
     if (daysAgo <= detailedDays) {
       final readings = _synthReadings(kind, start, seconds, ftp.value, rng);
       final ride = Ride(
@@ -594,6 +642,7 @@ Future<void> _seedRides(
       );
       await storage.saveRide(ride, ftp: ftp);
       await storage.saveSensorReadings(id, readings);
+      if (onRoute != null) await storage.linkRideToRoute(id, onRoute.id);
       continue;
     }
 
@@ -604,10 +653,22 @@ Future<void> _seedRides(
     final np = ftp.value * intensity;
     final avg = np / kind.variability;
     final speedKmh = 5.2 * pow(avg, 1 / 3).toDouble();
+
+    // A summarised route ride lasts as long as the route takes, slower the
+    // more it climbs.
+    final rideSeconds = switch (onRoute) {
+      null => seconds,
+      final r =>
+        (r.distance.meters /
+                (speedKmh / 3.6) *
+                (1 + 8 * r.ascent / r.distance.meters))
+            .round(),
+    };
+
     final ride = Ride(
       id: id,
       startTime: start,
-      endTime: start.add(Duration(seconds: seconds)),
+      endTime: start.add(Duration(seconds: rideSeconds)),
       status: RideStatus.finished,
       cachedAvgPower: Watts(avg),
       cachedNormalizedPower: Watts(np),
@@ -617,9 +678,11 @@ Future<void> _seedRides(
       cachedMaxHr: HeartRate(
         (95 + 95 * intensity).round().clamp(120, 186).toInt(),
       ),
-      cachedTotalDistance: Distance(speedKmh / 3.6 * seconds),
+      cachedTotalDistance:
+          onRoute?.distance ?? Distance(speedKmh / 3.6 * rideSeconds),
     );
     await storage.saveRide(ride, ftp: ftp);
+    if (onRoute != null) await storage.linkRideToRoute(id, onRoute.id);
   }
 }
 
@@ -725,10 +788,120 @@ double _gauss(Random rng, double sigma) {
   return sigma * sqrt(-2 * log(u1 + 1e-10)) * cos(2 * pi * u2);
 }
 
-/// A made-up ~17 km loop: rolling start, a 2.6 % lead-in to a 4–5 % climb,
-/// a descent, a second steeper climb and a long run back down.
-String _routeGpx() {
-  const segments = [
+/// The route ridden in the `route` pass: a made-up ~17 km loop with a rolling
+/// start, a 2.6 % lead-in to a 4–5 % climb, a descent, a second steeper climb
+/// and a long run back down.
+const _rollingHillsLoop = 'Rolling Hills Loop';
+
+/// The other made-up routes in the library: (name, days ago it was added,
+/// start lat/lon, start elevation, (length m, grade %) segments). The first
+/// four are ridden in [_seedRides]; the last three not yet.
+const _libraryRoutes = [
+  (
+    'Harbour Flats',
+    196,
+    44.8200,
+    6.2100,
+    12.0,
+    [
+      (4000.0, 0.3),
+      (6000.0, -0.2),
+      (5000.0, 0.6),
+      (8000.0, 0.1),
+      (5000.0, -0.5),
+      (4000.0, 0.2),
+    ],
+  ),
+  (
+    'Switchback Climb',
+    192,
+    45.3100,
+    6.4400,
+    640.0,
+    [
+      (1500.0, 1.0),
+      (3000.0, 6.5),
+      (800.0, 3.0),
+      (4000.0, 7.8),
+      (1200.0, 4.5),
+      (3700.0, 8.2),
+    ],
+  ),
+  (
+    'Forest Ring',
+    188,
+    45.0200,
+    5.7100,
+    380.0,
+    [
+      (2000.0, 1.5),
+      (1500.0, -2.0),
+      (3000.0, 3.0),
+      (2500.0, -3.5),
+      (2000.0, 0.5),
+      (3000.0, 2.5),
+      (4000.0, -2.2),
+      (3000.0, 1.0),
+      (3000.0, -1.0),
+    ],
+  ),
+  (
+    'Long Valley Classic',
+    184,
+    44.9500,
+    5.5200,
+    150.0,
+    [
+      (10000.0, 0.4),
+      (6000.0, 3.2),
+      (3000.0, -1.0),
+      (9000.0, -2.5),
+      (12000.0, 0.2),
+      (8000.0, 4.0),
+      (10000.0, -3.0),
+      (10000.0, 0.0),
+    ],
+  ),
+  (
+    'Ridge Traverse',
+    74,
+    45.2300,
+    6.0500,
+    300.0,
+    [
+      (5000.0, 1.0),
+      (7000.0, 5.2),
+      (4000.0, 1.5),
+      (6000.0, -2.0),
+      (5000.0, 3.8),
+      (8000.0, -4.5),
+      (6000.0, -0.5),
+    ],
+  ),
+  (
+    'Lakeside Sprint',
+    58,
+    44.8800,
+    6.1200,
+    95.0,
+    [(2000.0, 0.2), (1500.0, -0.3), (2400.0, 0.5), (2500.0, -0.2)],
+  ),
+  (
+    'Quarry Hill',
+    47,
+    45.0700,
+    5.8100,
+    210.0,
+    [(1000.0, 0.5), (2200.0, 7.5), (800.0, 1.0), (2500.0, -6.0)],
+  ),
+];
+
+String _routeGpx({
+  String name = _rollingHillsLoop,
+  double startLat = 45.1000,
+  double startLon = 5.9000,
+  double startElevation = 210.0,
+  List<(double, double)> segments = const [
     (600.0, 0.5),
     (500.0, -0.8),
     (700.0, 1.2),
@@ -743,7 +916,8 @@ String _routeGpx() {
     (600.0, 2.0),
     (2400.0, -3.5),
     (1800.0, -0.4),
-  ];
+  ],
+}) {
   const step = 25.0;
   final buffer = StringBuffer()
     ..writeln('<?xml version="1.0" encoding="UTF-8"?>')
@@ -751,11 +925,11 @@ String _routeGpx() {
       '<gpx version="1.1" creator="OpenBike" '
       'xmlns="http://www.topografix.com/GPX/1/1">',
     )
-    ..writeln('<trk><name>Rolling Hills Loop</name><trkseg>');
+    ..writeln('<trk><name>$name</name><trkseg>');
 
-  var lat = 45.1000;
-  var lon = 5.9000;
-  var elevation = 210.0;
+  var lat = startLat;
+  var lon = startLon;
+  var elevation = startElevation;
   var distance = 0.0;
   var heading = 0.6;
   for (final (length, grade) in segments) {
