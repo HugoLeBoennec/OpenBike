@@ -380,6 +380,9 @@ class _WeeklyTssChart extends StatelessWidget {
             sideTitles: SideTitles(
               showTitles: true,
               reservedSize: 32,
+              // The top of the axis is the biggest week, rarely a round
+              // number: labelled, it overlaps the round tick just below.
+              maxIncluded: false,
               getTitlesWidget: (value, _) => Text(
                 value.toInt().toString(),
                 style: TextStyle(color: context.tokens.textDisabled, fontSize: 10),

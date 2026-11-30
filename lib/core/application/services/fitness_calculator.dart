@@ -69,9 +69,13 @@ class FitnessCalculator {
     double ctl = 0;
     double atl = 0;
 
+    // Steps by calendar day, not by 24 hours: across a daylight-saving
+    // change a day lasts 23 or 25 hours, and adding 24 h to midnight lands
+    // at 01:00 or 23:00, which then matches no day's TSS for the rest of
+    // the series.
     for (var day = start;
         !day.isAfter(end);
-        day = day.add(const Duration(days: 1))) {
+        day = DateTime(day.year, day.month, day.day + 1)) {
       // TSB reflects the form carried *into* today, before today's load.
       final tsb = ctl - atl;
       final tss = normalized[day] ?? 0;

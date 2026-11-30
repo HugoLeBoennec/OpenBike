@@ -113,6 +113,18 @@ void main() {
       expect(plan.daysSinceLastTest, 0);
       expect(plan.status, FtpTestStatus.upToDate);
     });
+
+    // Only fails where the local time zone has daylight saving (run with
+    // e.g. TZ=Europe/Paris): there 2026-03-29 has 23 hours, so the two
+    // local midnights are 15 days less an hour apart.
+    test('counts calendar days across a daylight-saving change', () {
+      final plan = FtpTestPlanner.plan(
+        ftpHistory: [_entry(DateTime(2026, 3, 20, 19), 250)],
+        now: DateTime(2026, 4, 4, 8),
+      );
+
+      expect(plan.daysSinceLastTest, 15);
+    });
   });
 
   group('protocol recommendation', () {

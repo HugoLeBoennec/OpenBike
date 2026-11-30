@@ -114,6 +114,27 @@ void main() {
       expect(points, hasLength(1));
       expect(points.single.tss, 100);
     });
+
+    // Only fails where the local time zone has daylight saving (run with
+    // e.g. TZ=Europe/Paris): there 2026-03-29 has 23 hours and 2026-10-25
+    // has 25, and stepping 24 h from midnight lands off midnight.
+    test('counts rides after a daylight-saving change', () {
+      final points = calc.calculate({
+        _d(2026, 3, 20): 100,
+        _d(2026, 4, 5): 80,
+        _d(2026, 10, 20): 60,
+        _d(2026, 11, 5): 40,
+      });
+
+      expect(points, hasLength(231)); // 20 Mar to 5 Nov, both included
+      for (final (i, p) in points.indexed) {
+        expect(p.date, _d(2026, 3, 20 + i), reason: 'point $i');
+      }
+      final tss = {for (final p in points) p.date: p.tss};
+      expect(tss[_d(2026, 4, 5)], 80);
+      expect(tss[_d(2026, 10, 20)], 60);
+      expect(tss[_d(2026, 11, 5)], 40);
+    });
   });
 
   group('dailyTssFromRides', () {
