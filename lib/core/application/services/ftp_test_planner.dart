@@ -181,8 +181,10 @@ class FtpTestPlanner {
   /// change, restored backup) reads as "tested today" rather than producing a
   /// nonsensical negative age.
   static int _wholeDaysBetween(DateTime from, DateTime to) {
-    final fromDate = DateTime(from.year, from.month, from.day);
-    final toDate = DateTime(to.year, to.month, to.day);
+    // Calendar dates as UTC: local midnights are 23 or 25 hours apart across
+    // a daylight-saving change, and inDays would round the short one down.
+    final fromDate = DateTime.utc(from.year, from.month, from.day);
+    final toDate = DateTime.utc(to.year, to.month, to.day);
     final days = toDate.difference(fromDate).inDays;
     return days < 0 ? 0 : days;
   }
