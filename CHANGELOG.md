@@ -108,6 +108,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   from the trainer's speed; on a one-hour ride it came within 0.2% of a
   Garmin watch recording the same trainer. Route rides already used the
   route's distance.
+- After the clocks changed for daylight saving, Trends and the Home fitness
+  card stopped counting new rides: fitness (CTL), fatigue (ATL), form (TSB)
+  and weekly TSS carried on as if you'd stopped riding. Every ride counts
+  again, including those since the change.
 
 ## [1.0.0] - 2026-07-10
 
