@@ -199,7 +199,7 @@ Future<void> _script(ProviderContainer c, GoRouter router, Route route) async {
       extra: RideExtra(route: route, savedRouteId: route.id),
     );
     await Future<void>.delayed(const Duration(seconds: 2));
-    await c.read(recordingEngineProvider).start();
+    await _ensureRecording(c);
     await _waitFor<SimulationProgress>(
       c,
       simulationProgressProvider,
@@ -219,7 +219,7 @@ Future<void> _script(ProviderContainer c, GoRouter router, Route route) async {
   if (want('workout')) {
     router.go('/ride', extra: RideExtra(workout: _rideWorkout()));
     await Future<void>.delayed(const Duration(seconds: 2));
-    await c.read(recordingEngineProvider).start();
+    await _ensureRecording(c);
     await _waitFor<WorkoutProgress>(
       c,
       workoutProgressProvider,
@@ -229,6 +229,13 @@ Future<void> _script(ProviderContainer c, GoRouter router, Route route) async {
   }
 
   print('OPENBIKE_DONE');
+}
+
+/// The ride screen starts the recording itself when a workout or route ride
+/// opens, and starting it twice throws; start it here only if it hasn't.
+Future<void> _ensureRecording(ProviderContainer c) async {
+  final engine = c.read(recordingEngineProvider);
+  if (engine.state == RecordingState.idle) await engine.start();
 }
 
 Future<void> _waitFor<T>(
