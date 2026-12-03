@@ -29,7 +29,7 @@ Each phase file in this directory is a self-contained work order for a coding ag
 | Strava OAuth2 plugin (auth-code flow, secure token storage, multipart upload, rate limiting) | `lib/plugins/exports/strava_export_plugin.dart` |
 | Local FIT file export plugin | `lib/plugins/exports/fit_file_export_plugin.dart` |
 | SQLite export queue: retry, exponential backoff, connectivity-resume | `lib/infrastructure/persistence/export_queue_service.dart` |
-| ANT+ FE-C protocol (framing, channel init, pages 16/25/48–51) — blocked only on a concrete `UsbBackend` | `lib/infrastructure/ant/` |
+| ANT+ FE-C protocol (framing, channel init, pages 16/25/48–51) + `LibusbBackend` (P8) — not in any release yet: libusb isn't bundled and it hasn't run on real hardware (P15) | `lib/infrastructure/ant/` |
 | Physics-backed simulator device plugin (DEV_MODE) | `lib/infrastructure/simulator/` |
 | Full UI shell wired to live providers: onboarding, home, ride (3 responsive layouts), device scan, workout library/detail, history, summary/detail, settings, dev tools | `lib/presentation/` |
 | Drift schema v2 (7 tables), generated code committed, ~30 unit test files + 4 integration test files | `lib/infrastructure/persistence/`, `test/`, `integration_test/` |
@@ -68,6 +68,9 @@ graph TD
     P3 --> P12[P12 Route library<br/>saved GPX, ride link, GPX export]
     P6 --> P12
     P12 --> P13[P13 Records race courses<br/>private integration]
+    P9 --> P14[P14 Compatibility guide<br/>which trainers work]
+    P8 --> P15[P15 ANT+<br/>desktop USB stick + Android]
+    P15 -.-> P14
 ```
 
 Phases with no dependency edge between them (e.g. P2, P3, P7) can be executed in parallel
@@ -160,3 +163,5 @@ An agent picking up a phase MUST:
 | [P11](P11-trainer-control-port.md) | Manual trainer control port (ERG/resistance/SIM on the fly, from `stole-version`) | DONE |
 | [P12](P12-route-library.md) | Route library — saved GPX routes, ride ↔ route link, GPX export | DONE |
 | [P13](P13-records-route-source.md) | Records race courses in the route library (private integration) | NOT_STARTED |
+| [P14](P14-compatibility-guide.md) | Trainer and sensor compatibility guide (Records page + in-app help) | NOT_STARTED |
+| [P15](P15-antplus.md) | ANT+ — desktop USB stick (ship libusb) and Android (ANT+ Plugins Service) | NOT_STARTED |
