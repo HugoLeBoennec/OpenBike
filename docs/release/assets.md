@@ -13,6 +13,12 @@ fastlane later) or, until then, `docs/release/assets/<platform>/` as plain
 files — either works with the store consoles' manual upload flow used at
 v1.0.
 
+`docs/store/screenshots/<set>/` holds the script's raw captures.
+`docs/store/screenshots/store-final/` holds what goes into the store
+consoles: the captures framed with captions, the App Store promo art and
+headers, and the Play feature graphic. Those are made by hand from the raw
+captures, so retaking a set doesn't update them.
+
 ## Screens to capture (both light and dark theme — P7 shipped both)
 
 1. Home screen with a recent ride.
@@ -69,7 +75,7 @@ of each screen listed above.
 
 - [ ] Phone screenshots captured, both themes, all 6 screens above.
 - [ ] Tablet/iPad screenshots captured (if claiming tablet support).
-- [ ] Feature graphic (Play) designed.
+- [x] Feature graphic (Play) designed (`store-final/google-play/`).
 - [ ] Hi-res app icons exported for both stores.
 - [ ] Listing copy drafted (see `docs/release/play-store.md` /
       `docs/release/app-store.md` for the compliance copy; marketing copy

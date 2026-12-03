@@ -65,8 +65,8 @@ Passes (second argument, comma-separated; default `all`):
 
 | Pass | Files | Time |
 |---|---|---|
-| `static` | `03-workout-library`, `04-workout-editor`, `05-trends` | ~10 s |
-| `ftp` | `06-ftp-test`, plus `07-ftp-history` when the chart is below the fold | ~10 s |
+| `static` | `03-route-library`, `04-workout-library`, `05-workout-editor`, `06-trends` | ~15 s |
+| `ftp` | `07-ftp-test`, plus `08-ftp-history` when the chart is below the fold | ~10 s |
 | `route` | `02-route-simulation`, 1.45 km into a made-up 17 km route | ~3.5 min |
 | `workout` | `01-ride-workout`, 11:40 into a 3×12 sweet-spot workout | ~12 min |
 
@@ -79,7 +79,9 @@ Seeded data, defined in `driver.dart` under "Seed data":
   realistic;
 - an FTP history of two ramp tests and two 20-minute tests;
 - a custom "Threshold Ladder" workout;
-- the "Rolling Hills Loop" route.
+- eight made-up routes in the route library, the "Rolling Hills Loop"
+  among them; five have Sunday and long Saturday rides linked to them,
+  three aren't ridden yet.
 
 None of it uses real people or places.
 
